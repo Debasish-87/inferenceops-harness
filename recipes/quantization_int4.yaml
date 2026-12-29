@@ -1,0 +1,9 @@
+name: quantization_int4
+version: 1.0
+diagnosis: "Memory-bound: try an INT4 (AWQ) model (quality gate + blind A/B)"
+changes_model: true
+signals:
+  - {metric: kv_cache_usage_perc, condition: "> 0.85"}
+trials:
+  # e.g. value_overrides: {quantization_int4: {model: [Qwen/Qwen2.5-7B-Instruct-AWQ]}}
+  - {lever: model, values: [], with_flags: {quantization: awq}}

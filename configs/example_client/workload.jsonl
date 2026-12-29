@@ -1,0 +1,4 @@
+{"messages": [{"role": "system", "content": "You are a support assistant for an online store. Answer briefly and politely. Never promise a refund before checking the order."}, {"role": "user", "content": "Where is my order?"}], "max_tokens": 128}
+{"messages": [{"role": "system", "content": "You are a support assistant for an online store. Answer briefly and politely. Never promise a refund before checking the order."}, {"role": "user", "content": "How do I return a damaged item?"}], "max_tokens": 128}
+{"messages": [{"role": "user", "content": "Explain the difference between a list and a tuple."}], "max_tokens": 200}
+{"messages": [{"role": "user", "content": "Summarise in one line: the meeting moved from Monday to Thursday because two people are travelling."}], "max_tokens": 64}

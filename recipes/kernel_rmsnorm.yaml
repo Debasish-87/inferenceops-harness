@@ -1,0 +1,5 @@
+name: kernel_rmsnorm
+version: 1.0
+kind: manual
+diagnosis: "Kernel optimisation candidate (measure the time fraction first)"
+notes: "Needs optimization.kernel_profile; rejected below a 0.05 time fraction."

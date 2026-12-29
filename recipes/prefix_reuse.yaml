@@ -1,0 +1,7 @@
+name: prefix_reuse
+version: 1.0
+diagnosis: "Many requests share a prompt prefix"
+signals:
+  - {metric: shared_prefix_fraction, condition: "> 0.3"}
+trials:
+  - {lever: enable_prefix_caching, values: [true]}

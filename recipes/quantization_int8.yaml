@@ -1,0 +1,9 @@
+name: quantization_int8
+version: 1.0
+diagnosis: "Memory-bound: try an INT8 model (quality gate + blind A/B)"
+changes_model: true
+signals:
+  - {metric: kv_cache_usage_perc, condition: "> 0.85"}
+trials:
+  # Put your INT8 checkpoint in optimization.value_overrides.quantization_int8.model
+  - {lever: model, values: []}

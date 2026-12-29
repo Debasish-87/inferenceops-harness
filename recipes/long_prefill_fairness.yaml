@@ -1,0 +1,7 @@
+name: long_prefill_fairness
+version: 1.0
+diagnosis: "Long prompts delay other requests"
+signals:
+  - {metric: ttft_slo_ratio, condition: "> 0.8"}
+trials:
+  - {lever: long_prefill_token_threshold, values: [1024, 512]}

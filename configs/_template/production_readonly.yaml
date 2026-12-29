@@ -1,0 +1,18 @@
+# Add this block to a client's engagement.yaml for `ioh observe`. GET requests only.
+client: CLIENT_NAME
+engagement_type: audit
+engagement_id: YYYY-MM-observe
+start_date: YYYY-MM-DD
+model: {name: CLIENT_MODEL}
+baseline:
+  mode: self                          # used later on staging
+  config: {dtype: float16}
+slo: {ttft_p95_ms: 1000, tpot_p95_ms: 100, e2el_p95_ms: 30000, error_rate_max: 0.01, goodput_min_pct: 95}
+workload: {trace: configs/CLIENT_NAME/workload.jsonl}
+quality: {enabled: false}
+cost: {gpu_hourly_usd: 0.70, provider: PROVIDER, rate_date: YYYY-MM-DD, target_rps: 5}
+production:
+  metrics_urls: ["http://CLIENT_HOST:8000/metrics"]   # one per replica
+  # auth_env: CLIENT_METRICS_TOKEN
+  duration_min: 60                    # cover a busy hour
+  interval_s: 15

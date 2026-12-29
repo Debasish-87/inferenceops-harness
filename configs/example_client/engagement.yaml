@@ -1,0 +1,50 @@
+# SELF mode: the harness starts vLLM with exactly the flags in baseline.config.
+client: example_client
+engagement_type: sprint          # audit | sprint | retainer
+engagement_id: 2026-12-sprint
+start_date: 2026-12-29
+
+model: {name: Qwen/Qwen2.5-7B-Instruct, precision: fp16}
+
+serving:
+  stack: vllm
+  endpoint: http://127.0.0.1:8000
+
+baseline:                        # <-- YOU set these values
+  mode: self
+  config:
+    dtype: float16               # T4 has no BF16
+    tensor_parallel_size: 2
+    max_model_len: 4096
+    gpu_memory_utilization: 0.85
+    max_num_seqs: 16
+    max_num_batched_tokens: 2048
+    enable_prefix_caching: false
+
+slo:                             # frozen after the first run
+  ttft_p95_ms: 1000
+  tpot_p95_ms: 100
+  e2el_p95_ms: 30000
+  error_rate_max: 0.01
+  goodput_min_pct: 95
+
+workload:
+  trace: configs/example_client/workload.jsonl
+  source: synthetic
+  mode: open_loop
+  concurrency_levels: [1, 4, 8, 16, 32]
+  num_requests: 300
+  runs: 3
+
+quality:
+  eval_set: configs/example_client/golden_eval.jsonl
+
+cost: {gpu_hourly_usd: 0.70, provider: aws, rate_date: "2026-12-29"}   # replace with a checked price
+
+optimization:
+  recipes_allowed: [kv_cache_pressure, queue_bottleneck, prefix_reuse]
+  max_total_trials: 6
+  # value_overrides:
+  #   queue_bottleneck: {max_num_seqs: [24, 48]}
+
+reliability: {soak_duration_min: 30, oversized_prompt_tokens: 6000}

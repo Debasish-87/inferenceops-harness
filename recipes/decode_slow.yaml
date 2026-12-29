@@ -1,0 +1,8 @@
+name: decode_slow
+version: 1.0
+diagnosis: "Decode is slow: TPOT close to or over the SLO"
+signals:
+  - {metric: tpot_slo_ratio, condition: "> 0.8"}
+trials:
+  - {lever: max_num_batched_tokens, values: [2048, 1024]}
+  - {lever: max_num_seqs, values: [16, 8]}

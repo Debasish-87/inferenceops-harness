@@ -1,0 +1,8 @@
+name: runtime_kernel
+version: 1.0
+diagnosis: "Cheap kernel/runtime switches before any custom kernel work"
+signals:
+  - {metric: tpot_slo_ratio, condition: "> 0.8"}
+trials:
+  - {lever: optimization_level, values: [3]}
+  - {lever: max_cudagraph_capture_size, values: [512]}

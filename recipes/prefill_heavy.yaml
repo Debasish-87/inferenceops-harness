@@ -1,0 +1,9 @@
+name: prefill_heavy
+version: 1.0
+diagnosis: "Prefill dominates and TTFT is close to the SLO"
+signals:
+  - {metric: prefill_time_share, condition: "> 0.4"}
+  - {metric: ttft_slo_ratio, condition: "> 0.8"}
+trials:
+  - {lever: max_num_batched_tokens, values: [4096, 8192]}
+  - {lever: enable_chunked_prefill, values: [true]}

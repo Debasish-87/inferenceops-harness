@@ -1,0 +1,9 @@
+name: queue_bottleneck
+version: 1.0
+diagnosis: "Requests spend their time waiting in the queue"
+signals:
+  - {metric: num_requests_waiting, condition: "> 1"}
+  - {metric: queue_time_share, condition: "> 0.3"}
+trials:
+  - {lever: max_num_seqs, values: [32, 64, 128]}
+  - {lever: max_num_batched_tokens, values: [4096, 8192]}

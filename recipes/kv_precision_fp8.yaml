@@ -1,0 +1,8 @@
+name: kv_precision_fp8
+version: 1.0
+diagnosis: "KV cache pressure: FP8 KV cache (not on T4; quality gate and human review)"
+changes_model: true
+signals:
+  - {metric: kv_cache_usage_perc, condition: "> 0.85"}
+trials:
+  - {lever: kv_cache_dtype, values: [fp8]}

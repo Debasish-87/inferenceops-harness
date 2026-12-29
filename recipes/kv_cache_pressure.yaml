@@ -1,0 +1,9 @@
+name: kv_cache_pressure
+version: 1.0
+diagnosis: "KV cache pressure or preemption"
+signals:
+  - {metric: kv_cache_usage_perc, condition: "> 0.85"}
+  - {metric: num_preemptions_total, condition: "> 0"}
+trials:
+  - {lever: gpu_memory_utilization, values: [0.90, 0.92]}
+  - {lever: max_num_seqs, values: [16, 8]}

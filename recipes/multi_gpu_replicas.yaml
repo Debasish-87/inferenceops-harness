@@ -1,0 +1,7 @@
+name: multi_gpu_replicas
+version: 1.0
+diagnosis: "Queueing with a model that fits on one GPU: replicas may beat tensor parallel"
+signals:
+  - {metric: num_requests_waiting, condition: "> 1"}
+trials:
+  - {lever: data_parallel_size, values: [2], with_flags: {tensor_parallel_size: 1}}

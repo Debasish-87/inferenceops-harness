@@ -1,0 +1,9 @@
+name: speculative_ngram
+version: 1.0
+diagnosis: "Decode is slow: n-gram speculation helps repetitive outputs (RAG, code, edits)"
+signals:
+  - {metric: tpot_slo_ratio, condition: "> 0.8"}
+trials:
+  - lever: speculative_config
+    values:
+      - {method: ngram, num_speculative_tokens: 4, prompt_lookup_max: 4}

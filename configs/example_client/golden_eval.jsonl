@@ -1,0 +1,4 @@
+{"id": "m1", "category": "math", "prompt": "What is 17 + 25? Reply with the number only.", "expected": "42"}
+{"id": "f1", "category": "facts", "prompt": "What is the capital of Japan? One word.", "expected": "Tokyo"}
+{"id": "f2", "category": "facts", "prompt": "Which planet is known as the red planet? One word.", "expected": "Mars"}
+{"id": "l1", "category": "writing", "prompt": "Write a polite reply to a customer whose delivery is three days late.", "long_output": true, "max_tokens": 200}

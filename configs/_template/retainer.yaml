@@ -1,0 +1,54 @@
+# retainer engagement. Copy to configs/<client>/engagement.yaml and replace every CLIENT / YYYY value.
+client: CLIENT_NAME
+engagement_type: retainer
+engagement_id: YYYY-MM-retainer
+start_date: YYYY-MM-DD
+
+model: {name: Qwen/Qwen2.5-7B-Instruct, precision: fp16}
+
+serving:
+  stack: vllm
+  endpoint: http://127.0.0.1:8000     # where the harness starts ITS server
+  # api_key_env: CLIENT_API_KEY       # name of an env var, never the key
+
+baseline:
+  mode: self
+  config:                             # <-- the exact flags, written by you
+    dtype: float16
+    tensor_parallel_size: 2
+    max_model_len: 4096
+    gpu_memory_utilization: 0.85
+    max_num_seqs: 16
+    max_num_batched_tokens: 2048
+    enable_prefix_caching: false
+  # To measure the client's own system instead (written approval required):
+  # mode: client_live                 # or "client" for a staging copy
+  # endpoint: http://CLIENT_HOST:8000
+  # allow_load_on_client_endpoint: true
+  # time_window_min: 30               # client_live: total minutes of load
+  # max_rps: 1.0                      # client_live: hard request-rate cap
+  # reported: {ttft_p95_ms: 800}      # their numbers; the harness checks them
+
+slo: {ttft_p95_ms: 1000, tpot_p95_ms: 100, e2el_p95_ms: 30000, error_rate_max: 0.01, goodput_min_pct: 95}
+# slo_by_workload:                    # rows in workload.jsonl carry "workload": "<name>"
+#   long_in: {ttft_p95_ms: 3000, tpot_p95_ms: 100, e2el_p95_ms: 60000}
+
+workload:
+  trace: configs/CLIENT_NAME/workload.jsonl
+  source: unspecified                 # synthetic | client_logs
+  mode: open_loop
+  concurrency_levels: [1, 4, 8, 16, 32]
+  num_requests: 300
+  runs: 3
+
+quality:
+  eval_set: configs/CLIENT_NAME/golden_eval.jsonl
+
+cost: {gpu_hourly_usd: 0.70, provider: PROVIDER, rate_date: YYYY-MM-DD}   # check the price
+
+optimization:
+  recipes_allowed: []                 # you choose after reading the baseline diagnosis
+  # eval_rate_rps: 2.0                # trial load; default is 0.9 x knee
+
+reliability: {soak_duration_min: 30, oversized_prompt_tokens: 6000}
+timeboxes: {baseline_hours: 8, per_trial_hours: 6, reliability_hours: 4, total_engagement_hours: 40}
