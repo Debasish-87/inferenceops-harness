@@ -58,31 +58,36 @@ Step 1 ka `engagement_id` aur step 4 ka alag rakh sakte ho. `observe` ko trace f
 
 ## 3. Quantize ke baad serving optimization
 
-Haan, order yahi hai:
+Order: FP16 baseline, safe serving tuning, quantization trial, blind A/B, `approve`, **approved model par
+serving dobara tune**, reliability, capacity, report. Quality hamesha original FP16 se compare hoti hai.
 
-1. FP16 baseline (quality reference hamesha yahi rehta hai).
-2. Sasti, bina quality risk wali serving tuning.
-3. Quantized checkpoint trial: quality gate, phir `pending_human_review`.
-4. Approve:
+**Kaunsa method kis GPU par** (vLLM docs ki table; version badalne par smoke test se confirm karo):
+
+| GPU | Chalte hain | Nahi |
+|---|---|---|
+| V100 (Volta) | GPTQ 8/4-bit | AWQ, INT8 W8A8, FP8 |
+| T4, RTX 20xx (Turing) | GPTQ, AWQ, INT8 W8A8 | FP8 |
+| A10/A100/RTX 30xx (Ampere) | GPTQ, AWQ, INT8 W8A8 | FP8 W8A8 |
+| L4, RTX 40xx (Ada), H100 (Hopper) | upar wale + FP8 | |
+| Baaki (Blackwell, AMD) | "untested": khud verify karo | |
+
+- **Pre-quantized checkpoint:** model name badalta hai. vLLM `config.json` se method pehchaan leta hai, isliye
+  `--quantization` zaroori nahi. Ulta flag (AWQ flag, GPTQ checkpoint) harness start se pehle rok deta hai.
+- **On-the-fly:** model wahi, sirf `--quantization` (recipe `quantization_fp8_online`, Ada/Hopper).
+- **Pehle download:** `ioh quantize-prepare --model M --method awq --download`, warna startup timeout ho sakta hai.
+- Verified repo mapping sirf Qwen2.5-7B-Instruct ki hai; baaki models ke liye `--repo` do aur licence dekho.
 
 ```bash
-# $R/trials/attempt_01/001_.../blind_ab.csv ka aakhri column bharo: A, B ya same
-ioh approve --config $C --trial trials/attempt_01/001_quantization_int8_model --by "Aapka Naam"
+ioh quantize-evaluate --config $C        # quality screen: har supported method, kuch badalta nahi
+ioh approve --config $C --trial <path> --by "Naam"            # ya --reject
 ```
 
-5. `optimization.recipes_allowed` mein serving recipes likho aur `trials` dobara chalao. Ab trials
-   **approved config se** start hote hain, aur quality ab bhi **original FP16** se compare hoti hai, taaki
-   thoda-thoda quality loss jama na ho.
+Blind sheet: `<trial>/blind_ab.csv` ka aakhri column `A`, `B` ya `same`. Long outputs na hon to sheet nahi banti.
 
-Quantization se KV cache ke liye memory badh sakti hai, isliye `max_num_seqs` aur
-`max_num_batched_tokens` ke best values badal sakte hain. Baseline ke diagnosis ab purane hain, isliye
-approval ke baad triggers check nahi hote: aapki `recipes_allowed` chalti hai.
-
-Quantized checkpoint harness nahi banata. Client ya public ka ready checkpoint do
-(`value_overrides.quantization_int8.model`), ya llm-compressor jaise tool se pehle banao.
-
-Wapas jaana ho: `ioh approve --config $C --by "Naam" --revoke`. Long outputs eval set mein na hon to blind
-sheet nahi banti; tab approval sirf automatic gate par tikta hai.
+**Quality gate:** perplexity (default ≤3%, method ke hisaab se `quality.quantization.perplexity_delta_max_pct_by_method`),
+top-1 agreement, per-category drop, `critical_categories` (2pp se zyada drop = fail), aur eval item mein
+`"expected_json": true` / `"should_refuse": true` ho to JSON validity aur refusal. Refusal check phrase
+heuristic hai, outputs khud padho. Checkpoint harness nahi banata.
 
 ## 4. engagement.yaml controls
 
@@ -225,6 +230,81 @@ Risk: `perf` = speed/memory, `review` = output badal sakta hai, `capacity` = req
 | `--enable-lora` | lora | review | Serve LoRA adapters | client uses adapters |
 | `--max-loras` | lora | perf | Adapters per batch | many tenants |
 | `--max-lora-rank` | lora | perf | Largest adapter rank | set to the real rank to save memory |
+| `--profiler-config` | ops | perf | Enable vLLM's profiler endpoints | `ioh kernel-profile` sets it |
 | `--seed` | ops | perf | Random seed | reproducibility |
 | `--max-logprobs` | ops | perf | Cap for logprobs requests | quality evaluation |
 | `--trust-remote-code` | ops | review | Run model repo code | only after reading that code |
+
+## 12. Alag alag client environments
+
+```bash
+ioh envs                                   # profiles
+ioh doctor --config $C --env rented_gpu    # pehle ye: GPU, dtype, disk, port, files
+ioh run --config $C --env rented_gpu --stage baseline
+```
+
+| Situation | Kya use karo |
+|---|---|
+| Apna machine | `--env local` |
+| Kaggle 2x T4 | `--env kaggle` (dtype, TP=2, chhote timeboxes bhi set karta hai) |
+| RunPod / Vast / Lambda | `--env rented_gpu` (price per GPU), ya `scripts/remote_run.sh user@host $C rented_gpu baseline` |
+| AWS / GCP / Azure VM | `--env cloud_vm` (price per instance) |
+| Client docker image use karta hai | `--env docker`, pehle `REPLACE_VERSION` badlo |
+| Client Kubernetes / managed API | Trials wahan nahi. `observe` + staging copy + `export` |
+
+- Profile sirf serving, hardware flags, cost, time limits badal sakta hai. SLO aur quality nahi.
+- Environment badalne se config hash badalta hai; baseline ke baad GPU badla to trials ruk jaate hain.
+  Naye environment ke liye naya `engagement_id`.
+- Apna profile: `configs/envs/<naam>.yaml` banao, ya `--env path/to/file.yaml`.
+- `remote_run.sh` sirf us client ka config folder bhejta hai. Trace/eval files usi folder mein rakho.
+  Real remote host par test nahi hua hai.
+
+Naya client aur saare engagements:
+
+```bash
+ioh init --client acme --type sprint --model org/model
+ioh status
+```
+
+## 13. Serving flag bundles aur interactions
+
+Runner ek baar mein ek lever badalta hai; bundle bataata hai kaunse levers aapas mein jude hain, aur recipe ke
+`with_flags` se saathi flag saath jaata hai.
+
+| Bundle | Signal |
+|---|---|
+| memory_pressure | KV cache > 85%, preemptions |
+| admission_control | waiting > 5 |
+| prefill_fairness | prefill share, TTFT SLO ke paas |
+| decode_speed | TPOT SLO ke paas, decode share |
+| cache_locality | shared prefix > 30% |
+| latency_sensitivity | queue time share |
+| parallelism | waiting > 1 |
+
+```bash
+ioh serving-plan --config $C      # baseline ke baad
+ioh trials-summary --config $C    # marginal gains, config diff, warnings, next step
+```
+
+Aap `optimization.bundles_allowed` bhi likh sakte ho. Ranking fixed heuristic hai, predicted gain nahi.
+Admission limits aur `max_model_len` badalne wale trials `pending_human_review` hote hain, kyunki client ke
+users kya bhej sakte hain wo badalta hai.
+
+## 14. Kernel profiling
+
+```bash
+ioh kernel-profile --config $C --duration 30      # vLLM /start_profile use karta hai
+ioh kernel-profile --config $C --trace file.json.gz   # ya apna torch trace
+```
+
+Phir `optimization.kernel_profile_path` set karo aur `kernel_rmsnorm` recipe allow karo. Shares GPU kernel time
+ke hain, request wall time ke nahi, isliye Amdahl bound optimistic hai. Candidate speedups assumptions hain.
+Docker profile mein trace folder container ke andar rehta hai; wahan `--trace` use karo.
+
+## 15. Metrics
+
+Har `seed*.json` summary mein: `ttft_ms/tpot_ms/itl_ms/e2el_ms` (p50..p99.9, mean, std, min, max), throughput,
+token stats, `queue`, `kv_cache`, `gpu`, `reliability` (error types), `slo_compliance`, `cost`. Repeat runs
+ka mean aur `_std`. `null` ka matlab: server ne wo cheez di hi nahi. `error_rate` fraction hai; `reliability`
+ke `_rate` aur `slo_compliance` ke `_pct` percentage hain. `cost.price_per: gpu` ho to GPU count se guna hota hai.
+Economics (quality ke saath) `reports/technical.md` mein.

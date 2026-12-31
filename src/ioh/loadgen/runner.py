@@ -24,6 +24,7 @@ async def one(client: httpx.AsyncClient, model: str, row: dict, timeout: float) 
     start = time.perf_counter()
     first = last = None
     chunks, usage, error, done = 0, None, None, False
+    gaps = []
 
     async def stream():
         nonlocal first, last, chunks, usage, error, done
@@ -45,7 +46,10 @@ async def one(client: httpx.AsyncClient, model: str, row: dict, timeout: float) 
                 for c in msg.get("choices", []):
                     delta = c.get("delta") or {}
                     if c.get("text") or delta.get("content") or delta.get("reasoning_content"):
-                        last = time.perf_counter()
+                        tick = time.perf_counter()
+                        if last is not None:
+                            gaps.append((tick - last) * 1000)
+                        last = tick
                         first = first or last
                         chunks += 1
 
@@ -61,6 +65,8 @@ async def one(client: httpx.AsyncClient, model: str, row: dict, timeout: float) 
         return {"ok": False, "error": error, "output_tokens": 0}
     tokens = (usage or {}).get("completion_tokens") or chunks
     return {"ok": True, "output_tokens": tokens,
+            "input_tokens": (usage or {}).get("prompt_tokens"),
+            "itl_ms": sum(gaps) / len(gaps) if gaps else None,
             "ttft_ms": (first - start) * 1000,
             "tpot_ms": (last - first) * 1000 / max(tokens - 1, 1),
             "e2el_ms": (last - start) * 1000}

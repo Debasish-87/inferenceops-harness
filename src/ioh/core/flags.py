@@ -50,12 +50,16 @@ FLAGS: dict[str, tuple] = {
     "enable_lora": (bool, "lora", "review", "Serve LoRA adapters", "client uses adapters"),
     "max_loras": (int, "lora", "perf", "Adapters per batch", "many tenants"),
     "max_lora_rank": (int, "lora", "perf", "Largest adapter rank", "set to the real rank to save memory"),
+    "profiler_config": (dict, "ops", "perf", "Enable vLLM's profiler endpoints", "`ioh kernel-profile` sets it"),
     "seed": (int, "ops", "perf", "Random seed", "reproducibility"),
     "max_logprobs": (int, "ops", "perf", "Cap for logprobs requests", "quality evaluation"),
     "trust_remote_code": (bool, "ops", "review", "Run model repo code", "only after reading that code"),
 }
 RESERVED = {"host", "port", "api_key", "model"}   # the harness controls these itself
 REVIEW_FLAGS = {"model"} | {k for k, v in FLAGS.items() if v[2] == "review"}
+
+
+CAPACITY_FLAGS = {k for k, v in FLAGS.items() if v[2] == "capacity"}
 
 
 def cli_name(key: str) -> str:

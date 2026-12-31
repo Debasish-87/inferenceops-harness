@@ -8,7 +8,7 @@ from pathlib import Path
 from .inventory import smi
 from .power_monitor import EnergyMeter
 
-FIELDS = "index,utilization.gpu,memory.used,power.draw,temperature.gpu,clocks.sm"
+FIELDS = "index,utilization.gpu,memory.used,power.draw,temperature.gpu,clocks.sm,memory.total"
 
 
 class GpuMonitor:
@@ -42,3 +42,39 @@ class GpuMonitor:
     @property
     def energy(self):
         return self.meter.energy
+
+    def stats(self) -> dict:
+        return gpu_stats(self.path)
+
+
+COLUMNS = {"utilization_pct": "utilization.gpu", "memory_used_mb": "memory.used",
+           "power_watts": "power.draw", "temperature_c": "temperature.gpu"}
+
+
+def gpu_stats(path: Path) -> dict:
+    """avg/max across every sample of every GPU, and per GPU. Missing values are None."""
+    rows = list(csv.DictReader(Path(path).open())) if Path(path).exists() else []
+
+    def numbers(items, column):
+        out = []
+        for r in items:
+            try:
+                out.append(float(r[column]))
+            except (KeyError, TypeError, ValueError):
+                pass
+        return out
+
+    def stat(items):
+        d = {}
+        for name, column in COLUMNS.items():
+            v = numbers(items, column)
+            d[f"{name}_avg"] = sum(v) / len(v) if v else None
+            d[f"{name}_max"] = max(v) if v else None
+        used, total = numbers(items, "memory.used"), numbers(items, "memory.total")
+        d["memory_utilization_pct"] = 100 * sum(used) / sum(total) if total and sum(total) else None
+        return d
+
+    out = stat(rows)
+    out["per_gpu"] = {i: stat([r for r in rows if r["index"] == i])
+                      for i in sorted({r.get("index") for r in rows if r.get("index") is not None})}
+    return out

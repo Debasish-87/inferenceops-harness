@@ -1,0 +1,2 @@
+# Your own machine. Overlays only say what differs; `key: null` removes a key.
+serving: {endpoint: "http://127.0.0.1:8000", startup_timeout_s: 900}

@@ -1,0 +1,7 @@
+name: async_scheduling
+version: 1.0
+diagnosis: "CPU gaps between GPU steps suspected"
+signals:
+  - {metric: decode_time_share, condition: "> 0.6"}
+trials:
+  - {lever: async_scheduling, values: [true]}

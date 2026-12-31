@@ -3,6 +3,7 @@ import os
 import re
 import signal
 import subprocess
+import sys
 import time
 from pathlib import Path
 from urllib.parse import urlparse
@@ -11,13 +12,17 @@ import httpx
 
 from ..core import timebox
 from ..hardware.inventory import gpu_names
+from ..quantization import check
+from ..quantization.matrix import arch_of
 from .openai_compatible import Endpoint
 
 
 def check_dtype(flags: dict, gpus: list[str]):
-    """T4 (compute capability 7.5) has no BF16; a missing dtype means "auto", which may pick it."""
-    if any("T4" in g.split() for g in gpus) and flags.get("dtype") not in ("float16", "half"):
-        raise RuntimeError("T4 does not support BF16, use float16 (set baseline.config.dtype)")
+    """Turing/Volta/Pascal have no BF16; a missing dtype means "auto", which may pick it."""
+    old = [g for g in gpus if arch_of(g) in ("turing", "volta", "pascal")]
+    if old and flags.get("dtype") not in ("float16", "half"):
+        name = "T4" if "T4" in old[0].split() else old[0]
+        raise RuntimeError(f"{name} does not support BF16, use float16 (set baseline.config.dtype)")
 
 
 class VllmServer(Endpoint):
@@ -29,6 +34,15 @@ class VllmServer(Endpoint):
         self.base_model = model
         self.serving, self.log_dir = serving, Path(log_dir)
         self.proc = None
+        self.current_flags, self.log_path = None, None
+
+    def kv_capacity_tokens(self):
+        """From the server's own startup log; None when this version does not print it."""
+        if not self.log_path or not self.log_path.exists():
+            return None
+        found = re.findall(r"KV cache (?:size|capacity)[^:\n]*:\s*([\d,]+)\s*tokens",
+                           self.log_path.read_text(errors="replace"))
+        return int(found[-1].replace(",", "")) if found else None
 
     def command(self, flags: dict) -> list[str]:
         """Turn {max_num_seqs: 16, enable_prefix_caching: False} into CLI flags."""
@@ -74,14 +88,22 @@ class VllmServer(Endpoint):
     def start(self, flags: dict):
         check_dtype(flags, gpu_names())
         self.preflight(flags)
+        if "model" in flags or "quantization" in flags:
+            model = flags.get("model", self.base_model)
+            if note := check.check_quantization(flags.get("quantization"), check.read_quant_method(model)):
+                print(note, file=sys.stderr)
         self.stop()
+        if self.serving.stop_command:          # leftover container from a crashed run
+            subprocess.run(self.serving.stop_command, capture_output=True, timeout=120)
         if self.healthy():
             raise RuntimeError(f"Something is already serving at {self.url}; stop it first, "
                                "otherwise the harness would measure the wrong server")
         self.log_dir.mkdir(parents=True, exist_ok=True)
         cmd = self.command(flags)
+        self.current_flags = dict(flags)
         log = self.log_dir / f"server_{int(time.time() * 1000)}.log"
         env = {**os.environ, "VLLM_SERVER_DEV_MODE": "1", **self.serving.env}
+        self.log_path = log
         with log.open("w") as f:
             f.write("$ " + " ".join(cmd) + "\n")
             f.flush()
@@ -110,6 +132,8 @@ class VllmServer(Endpoint):
             os.killpg(self.proc.pid, signal.SIGKILL)
             self.proc.wait()
         self.proc = None
+        if self.serving.stop_command:
+            subprocess.run(self.serving.stop_command, capture_output=True, timeout=120)
         for _ in range(60):
             if not self.healthy():
                 break

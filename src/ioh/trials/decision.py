@@ -1,11 +1,16 @@
 """Mechanical accept/reject. Weight changes are never accepted without a human."""
-from ..core.flags import REVIEW_FLAGS
+from ..core.flags import CAPACITY_FLAGS, REVIEW_FLAGS
 
 MIN_KERNEL_FRACTION = 0.05
 
 
 def changes_weights(before: dict, after: dict) -> bool:
     return any(before.get(k) != after.get(k) for k in REVIEW_FLAGS)
+
+
+def narrows_service(before: dict, after: dict) -> bool:
+    """Admission limits and context caps change what the client's users can send."""
+    return any(before.get(k) != after.get(k) for k in CAPACITY_FLAGS)
 
 
 def amdahl(fraction: float, speedup: float) -> float:

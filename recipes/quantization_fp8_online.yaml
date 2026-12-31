@@ -1,0 +1,8 @@
+name: quantization_fp8_online
+version: 1.0
+diagnosis: "Ada/Hopper GPU: FP8 quantization applied by vLLM at load time"
+changes_model: true
+signals:
+  - {metric: kv_cache_usage_perc, condition: "> 0.85"}
+trials:
+  - {lever: quantization, values: [fp8]}

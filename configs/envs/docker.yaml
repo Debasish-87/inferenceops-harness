@@ -1,0 +1,7 @@
+# vLLM from its container image. Replace REPLACE_VERSION with the client's version tag.
+serving:
+  command: [docker, run, --rm, --name, ioh-vllm, --gpus, all, --network, host, --ipc, host,
+            -e, VLLM_SERVER_DEV_MODE, -e, HF_TOKEN,
+            -v, "/root/.cache/huggingface:/root/.cache/huggingface", "vllm/vllm-openai:REPLACE_VERSION"]
+  stop_command: [docker, rm, -f, ioh-vllm]
+  startup_timeout_s: 1800

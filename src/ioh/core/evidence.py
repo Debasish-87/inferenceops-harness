@@ -73,6 +73,9 @@ class Store:
                 self.index(rel)
 
     def read(self, rel: str):
+        if not (self.root / rel).exists():
+            raise FileNotFoundError(f"{rel} not found in {self.root}: run the earlier stage first, "
+                                    "with the same --config and --env")
         return json.loads((self.root / rel).read_text())["data"]
 
 

@@ -97,7 +97,7 @@ def test_model_swap_waits_for_human(tmp_path):
     path = tiny(tmp_path)
     d = yaml.safe_load(path.read_text())
     d["baseline"]["config"] = {"max_num_seqs": 1}
-    d["slo"]["ttft_p95_ms"] = 150
+    d["slo"]["ttft_p95_ms"] = 600
     d["workload"]["num_requests"] = 30
     d["optimization"] = {"recipes_allowed": ["quantization_int8"], "force_recipes": True,
                          "eval_rate_rps": 60, "runs_per_trial": 1, "value_overrides": {

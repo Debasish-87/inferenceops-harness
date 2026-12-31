@@ -1,0 +1,10 @@
+name: admission_control
+version: 1.0
+diagnosis: "Queue depth is high and TTFT is over SLO because of queueing"
+signals:
+  - {metric: num_requests_waiting, condition: "> 5"}
+  - {metric: ttft_slo_ratio, condition: "> 1.0"}
+trials:
+  - {lever: max_num_queued_reqs, values: [32, 24, 16]}
+  - {lever: max_num_queued_tokens, values: [1024, 512]}
+notes: "Excess requests get 503 instead of waiting. Confirm the client retries. Needs human approval."

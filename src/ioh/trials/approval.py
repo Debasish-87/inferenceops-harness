@@ -37,7 +37,31 @@ def approve(store, cfg, inputs_hash: str, trial: str, by: str, note: str = "") -
     number = len(list((store.root / "approvals").glob("[0-9]*.json"))) + 1
     store.write(f"approvals/{number:03d}.json", data)
     store.write(CURRENT, data)
+    _mark(store, results, entry, "approved")
     return data
+
+
+def _mark(store, results, entry, verdict):
+    if report := entry.get("quantization_report"):
+        report["human_review_status"] = verdict
+        if blind := (store.root / entry["evidence"] / "blind_ab.csv"):
+            if blind.exists():
+                try:
+                    report["blind_ab_worse_count"] = quality.score_blind_ab(
+                        str(blind), str(blind.with_name("blind_ab_key.csv")), 10**9)["candidate_worse"]
+                except (ValueError, KeyError):        # sheet not filled: nothing to count
+                    report["blind_ab_worse_count"] = None
+        store.write("trials/results.json", results)
+
+
+def reject(store, trial: str, by: str, note: str = ""):
+    results = store.read("trials/results.json")
+    entry = next((t for t in results["trials"] if t.get("evidence") == trial.rstrip("/")), None)
+    if not entry or entry["status"] != "pending_human_review" or not by.strip():
+        raise ValueError("--reject needs a pending trial and --by")
+    entry.update(status="rejected", reasons=entry["reasons"] + [f"rejected by {by}: {note}"])
+    _mark(store, results, entry, "rejected")
+    store.write("trials/results.json", results)
 
 
 def revoke(store, by: str):

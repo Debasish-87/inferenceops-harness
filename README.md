@@ -15,6 +15,16 @@ Source checkout se `pip install -e .` hi supported hai (`recipes/` repo root se 
 
 **Poora control guide: [control.md](control.md)** (workflow, saare flags, approve, rollback).
 
+## Kisi bhi environment mein
+
+```bash
+ioh init --client acme --type sprint
+ioh doctor --config configs/acme/engagement.yaml --env rented_gpu
+ioh run --config configs/acme/engagement.yaml --env rented_gpu --stage baseline
+```
+
+Profiles: `local, kaggle, rented_gpu, cloud_vm, docker` (control.md section 12).
+
 ## Commands
 
 ```bash

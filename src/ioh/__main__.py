@@ -14,14 +14,15 @@ from .cost.capacity import run_capacity
 from .production import export, observe, synth
 from .report.redact import redact_file, terms_from_config
 from .trials import approval
+from . import commands
 
 STAGES = {"audit": ["baseline", "report"],
           "sprint": ["baseline", "trials", "reliability", "report"],
           "retainer": ["baseline", "report"]}
 
 
-def run(config: str, stage: str, base_dir: str):
-    cfg = load_config(config)
+def run(config: str, stage: str, base_dir: str, env: str | None = None):
+    cfg = load_config(config, env)
     h = Harness(cfg, Path(base_dir))
     stages = STAGES[cfg.engagement_type] if stage == "all" else [stage]
     for s in stages:
@@ -80,12 +81,17 @@ def main(argv=None):
             x.add_argument("--by", required=True)
             x.add_argument("--note", default="")
             x.add_argument("--revoke", action="store_true")
+            x.add_argument("--reject", action="store_true", help="reject a pending trial")
+    commands.register(sub)
+    for name, parser in sub.choices.items():
+        if any(x.dest == "config" for x in parser._actions):
+            parser.add_argument("--env", help="environment overlay (configs/envs/<name>.yaml or a path)")
     a = p.parse_args(argv)
     try:
         if a.cmd == "run":
-            run(a.config, a.stage, a.base_dir)
+            run(a.config, a.stage, a.base_dir, a.env)
         elif a.cmd == "validate":
-            load_config(a.config)
+            load_config(a.config, a.env)
             print("config OK")
         elif a.cmd == "verify":
             target = a.evidence or a.results
@@ -97,7 +103,7 @@ def main(argv=None):
         elif a.cmd == "flags":
             supported = None
             if a.config:
-                cfg = load_config(a.config)
+                cfg = load_config(a.config, a.env)
                 server = Harness.server_for(cfg)
                 supported = server.supported_flags()
                 if supported is None:
@@ -106,7 +112,7 @@ def main(argv=None):
                 mark = "" if supported is None else ("yes " if key.replace("_", "-") in supported else "NO  ")
                 print(f"{mark}{flag_registry.cli_name(key):36} {group:10} {risk:9} {what}")
         elif a.cmd == "observe":
-            cfg = load_config(a.config)
+            cfg = load_config(a.config, a.env)
             store = Store(Path(a.base_dir) / cfg.results_dir / cfg.client / cfg.engagement_id,
                           cfg.model_dump())
             if a.snapshots:
@@ -129,9 +135,12 @@ def main(argv=None):
             synth.synth(doc["data"], a.out, a.n, a.max_model_len)
             print(f"{a.n} synthetic rows: {a.out} (peak rps {doc['data']['peak_rps']:.2f})")
         elif a.cmd in ("approve", "capacity", "export"):
-            h = Harness(load_config(a.config), Path(a.base_dir))
+            h = Harness(load_config(a.config, a.env), Path(a.base_dir))
             if a.cmd == "approve":
-                if a.revoke:
+                if a.reject:
+                    approval.reject(h.store, a.trial or "", a.by, a.note)
+                    print(f"rejected {a.trial}")
+                elif a.revoke:
                     approval.revoke(h.store, a.by)
                     print("approval revoked: trials start from the baseline again")
                 else:
@@ -143,6 +152,7 @@ def main(argv=None):
             else:
                 if not h.server:
                     sys.exit("error: capacity needs a vLLM server the harness can start")
+                h.check_same_hardware()
                 flags, _ = export.final_flags(h)
                 names = {"baseline": h.cfg.baseline.config.flags()}
                 if flags != names["baseline"]:
@@ -151,6 +161,8 @@ def main(argv=None):
                     out = run_capacity(h, names)
                 for n, v in out["configs"].items():
                     print(n, {k: v[k] for k in ("max_slo_rps", "servers", "usd_per_month", "lower_bound")})
+        elif commands.handle(a):
+            pass
         elif a.cmd == "redact":
             terms = a.term + (terms_from_config(a.config) if a.config else [])
             redact_file(a.src, a.dst, terms)

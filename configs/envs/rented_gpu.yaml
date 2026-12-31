@@ -1,0 +1,4 @@
+# RunPod / Vast / Lambda style boxes. Check the mount path and the price basis.
+serving: {startup_timeout_s: 1800, env: {HF_HOME: /workspace/hf}}
+cost: {price_per: gpu}                  # set gpu_hourly_usd in the client file to the per-GPU price
+results_dir: /workspace/ioh-results

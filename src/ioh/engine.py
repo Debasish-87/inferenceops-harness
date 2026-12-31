@@ -10,8 +10,8 @@ from .core import timebox
 from .core.config import Engagement, digest, read_jsonl
 from .core.evidence import Store
 from .cost.cost import run_cost
-from .hardware.gpu_monitor import GpuMonitor
-from .hardware.inventory import inventory
+from .hardware.gpu_monitor import GpuMonitor, gpu_stats
+from .hardware.inventory import gpu_names, inventory
 from .loadgen import run_load
 from .metrics.client_report import verify_client_report
 from .reliability.checks import run_reliability
@@ -19,6 +19,18 @@ from .trials import recipes
 from .trials.runner import run_trials
 
 SUMMARY = "baseline/summary.json"
+
+
+def gpu_count(flags: dict) -> int:
+    n = 1
+    for key in ("tensor_parallel_size", "pipeline_parallel_size", "data_parallel_size"):
+        n *= int(flags.get(key) or 1)
+    return n
+
+
+def flags_of(harness, ep) -> dict:
+    """Flags of the server being measured; the declared ones for a client's own server."""
+    return getattr(ep, "current_flags", None) or harness.cfg.baseline.config.flags()
 
 
 class Harness:
@@ -97,7 +109,8 @@ class Harness:
                     monitor.__exit__(None, None, None)
                     self.store.index(f"{tag}/gpu_seed{seed}.csv")
             summary = metrics.summarize(records, wall, self.cfg.slo, self.cfg.slo_by_workload)
-            summary["energy_wh"] = monitor.energy if monitor else None
+            summary.update(self.run_groups(summary, s, monitor, ep, flags_of(self, ep)))
+            summary.update(concurrency=concurrency if rate is None else None, rate=rate)
             self.store.write(f"{tag}/seed{seed}.json", {"summary": summary, "records": records,
                                                         "concurrency": concurrency, "rate": rate})
             if s:
@@ -105,6 +118,8 @@ class Harness:
                 snaps.append(s)
             results.append(summary)
         agg = metrics.aggregate(results)
+        for key in ("concurrency", "rate"):
+            agg[key] = results[0][key]
         agg["evidence"] = f"{tag}/seed{w.seed}.json"
         return agg, snaps
 
@@ -113,7 +128,39 @@ class Harness:
                 and m["error_rate"] <= self.cfg.slo.error_rate_max)
 
     def cost(self, m: dict) -> dict:
-        return run_cost(m, self.cfg.cost.gpu_hourly_usd)
+        count = m.get("gpu_count") or gpu_count(self.cfg.baseline.config.flags())
+        return run_cost(m, self.cfg.cost.gpu_hourly_usd, int(count), self.cfg.cost.price_per)
+
+    def run_groups(self, summary: dict, samples: list, monitor, ep, flags: dict) -> dict:
+        """Nested queue / kv_cache / gpu / cost groups plus the flat aliases."""
+        sig = metrics.signals(samples or [])
+        wall, tok = summary["wall_s"], summary["output_tokens"]
+        energy = monitor.energy if monitor else None
+        wh_k = energy / tok * 1000 if energy and tok else None
+        stats = gpu_stats(monitor.path if monitor else Path("no-gpu-samples"))   # same keys either way
+        preempt = sig.get("num_preemptions_total")
+        queue = {k: sig.get(k) for k in (
+            "num_requests_running_avg", "num_requests_running_max", "num_requests_waiting_avg",
+            "num_requests_waiting_max", "queue_time_share", "prefill_time_share", "decode_time_share")}
+        queue.update(batch_size_avg=queue["num_requests_running_avg"],
+                     batch_size_max=queue["num_requests_running_max"])
+        kv = {"usage_perc_avg": sig.get("kv_cache_usage_perc_avg"),
+              "usage_perc_max": sig.get("kv_cache_usage_perc_max"),
+              "num_preemptions_total": preempt,
+              "num_preemptions_rate": preempt / wall if preempt is not None and wall else None,
+              "capacity_tokens": ep.kv_capacity_tokens() if ep.managed else None,
+              "prefix_cache_queries": sig.get("prefix_cache_queries"),
+              "prefix_cache_hits": sig.get("prefix_cache_hits"),
+              "prefix_cache_hit_rate": sig.get("prefix_cache_hit_rate")}
+        flat = {k: sig.get(k) for k in (
+            "kv_cache_usage_perc", "num_requests_waiting", "num_preemptions_total",
+            "queue_time_share", "prefill_time_share", "decode_time_share")}
+        out = {**flat, "energy_wh": energy, "queue": queue, "kv_cache": kv,
+               "gpu": {**stats, "energy_wh": energy, "energy_wh_per_1k_tokens": wh_k}}
+        out["cost"] = run_cost({**summary, "energy_wh": energy}, self.cfg.cost.gpu_hourly_usd,
+                               gpu_count(flags), self.cfg.cost.price_per)
+        out["gpu_count"] = out["cost"]["gpu_count"]
+        return out
 
     def quality_of(self, ep, tag: str):
         if not self.cfg.quality.enabled:
@@ -227,10 +274,23 @@ class Harness:
                 found.append({"recipe": r.name, "diagnosis": r.diagnosis, "evidence": hits})
         return sorted(found, key=lambda x: -len(x["evidence"]))
 
+    def check_same_hardware(self):
+        """A baseline from one GPU type must not be compared with trials on another."""
+        path = self.store.root / "environment/hardware.json"
+        if self.cfg.baseline.mode != "self" or not path.exists():
+            return
+        then = sorted(g[0] for g in self.store.read("environment/hardware.json").get("gpus", []))
+        now_ = sorted(gpu_names())
+        if then != now_:
+            raise RuntimeError(f"hardware changed since the baseline ({then or 'no GPU'} -> "
+                               f"{now_ or 'no GPU'}): use a new engagement_id")
+
     def trials(self) -> dict:
+        self.check_same_hardware()
         with self.stage(self.cfg.timeboxes.total_engagement_hours):
             return run_trials(self)
 
     def reliability(self) -> dict:
+        self.check_same_hardware()
         with self.stage(self.cfg.timeboxes.reliability_hours):
             return run_reliability(self)

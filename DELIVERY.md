@@ -1,4 +1,4 @@
-# Delivery: IOH 0.3.1
+# Delivery: IOH 0.4.0
 
 A config-driven harness that measures vLLM serving, tries one change at a time, gates it on goodput and
 quality, and writes hashed evidence. Base: repo A (`ioh`). Tested only against a mock server.
@@ -17,6 +17,15 @@ Chat workloads, API keys and all-failed baselines already worked in A; they now 
 
 **0.3.1:** fixed a trials crash when `baseline.config.extra_flags` was used; `ioh.__version__` now matches
 the package; `control.md` has rules for client claims.
+
+**0.4.0:** nested per-run metrics; hardware-aware quantization (`quantize-prepare`, `quantize-evaluate`, flag
+conflict check, JSON/refusal/critical-category gates); flag bundles (`serving-plan`, `trials-summary`), six
+recipes, `kernel-profile`; environment profiles, `doctor`, `init`, `status`, `remote_run.sh`.
+
+Behaviour changes: trials that change admission limits or `max_model_len` now need `approve`; trials stop if the
+GPU type differs from the baseline's; use a new `engagement_id` for results created by 0.3.x.
+
+Not verified on real hardware: profiler capture, docker profile, remote script, quantization on any GPU.
 
 ## Quick start
 

@@ -41,12 +41,19 @@ def signals(samples: list[str]) -> dict:
     kv = [v for s in samples for n in ("vllm:kv_cache_usage_perc", "vllm:gpu_cache_usage_perc")
           if (v := gauge_max(s, n)) is not None]
     if kv:
-        out["kv_cache_usage_perc"] = max(kv)
+        out["kv_cache_usage_perc"] = out["kv_cache_usage_perc_max"] = max(kv)
+        out["kv_cache_usage_perc_avg"] = statistics.fmean(kv)
     during = samples[1:-1] or samples      # idle snapshots would dilute the mean
     waiting = [p["vllm:num_requests_waiting"] for s in during
                if "vllm:num_requests_waiting" in (p := parse_prometheus(s))]
-    if waiting:
-        out["num_requests_waiting"] = statistics.fmean(waiting)
+    if waiting:        # the unsuffixed key stays the mean: recipe triggers depend on it
+        out["num_requests_waiting"] = out["num_requests_waiting_avg"] = statistics.fmean(waiting)
+        out["num_requests_waiting_max"] = max(waiting)
+    running = [p["vllm:num_requests_running"] for s in during
+               if "vllm:num_requests_running" in (p := parse_prometheus(s))]
+    if running:
+        out["num_requests_running_avg"] = statistics.fmean(running)
+        out["num_requests_running_max"] = max(running)
     if (d := delta("vllm:num_preemptions_total")) is not None:
         out["num_preemptions_total"] = d
     parts = {k: delta(f"vllm:request_{k}_time_seconds_sum") for k in ("queue", "prefill", "decode")}
@@ -56,6 +63,8 @@ def signals(samples: list[str]) -> dict:
             if v is not None:
                 out[f"{k}_time_share"] = v / total
     q, h = delta("vllm:prefix_cache_queries_total"), delta("vllm:prefix_cache_hits_total")
+    if q is not None:
+        out["prefix_cache_queries"], out["prefix_cache_hits"] = q, h or 0
     if q:
         out["prefix_cache_hit_rate"] = (h or 0) / q
     return out

@@ -1,0 +1,3 @@
+# AWS / GCP / Azure VM with NVIDIA drivers. The hourly price covers the whole instance.
+serving: {startup_timeout_s: 1800}
+cost: {price_per: server}

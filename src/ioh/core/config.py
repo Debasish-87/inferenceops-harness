@@ -1,6 +1,7 @@
 """engagement.yaml schema. Unknown keys are rejected; SLO is mandatory."""
 import hashlib
 import json
+import os
 from pathlib import Path
 from typing import Any, Literal, Optional
 
@@ -48,6 +49,7 @@ class Serving(Strict):
     env: dict[str, str] = {}
     startup_timeout_s: int = 900
     api_key_env: Optional[str] = None          # name of env var, never the key itself
+    stop_command: list[str] = []               # extra cleanup, e.g. docker rm -f <name>
 
 
 class Baseline(Strict):
@@ -87,7 +89,15 @@ class Workload(Strict):
     seed: int = 1
 
 
+class QuantizationGate(Strict):
+    perplexity_delta_max_pct_by_method: dict[str, float] = {}
+    critical_categories: list[str] = []                    # any drop over 2pp fails
+    require_json_validity: bool = False
+    require_refusal_accuracy: bool = False
+
+
 class Quality(Strict):
+    quantization: QuantizationGate = QuantizationGate()
     enabled: bool = True
     eval_set: str = ""
     perplexity_delta_max_pct: float = 3.0
@@ -101,6 +111,7 @@ class Cost(Strict):
     provider: str
     rate_date: str
     note: str = "reference rate, not actual billed cost"
+    price_per: Literal["server", "gpu"] = "server"         # rented GPUs are often priced per GPU
     target_rps: Optional[float] = Field(None, gt=0)        # client's peak traffic, for `ioh capacity`
     target_utilisation: float = Field(0.7, gt=0, le=1)     # headroom per server
 
@@ -121,6 +132,11 @@ class Optimization(Strict):
     min_gain_pct: float = Field(2.0, ge=0)
     eval_rate_rps: Optional[float] = Field(None, gt=0)
     force_recipes: bool = False
+    bundles_allowed: list[str] = []
+    kernel_candidates: list[str] = []
+    kernel_profile_path: Optional[str] = None          # written by `ioh kernel-profile`
+    marginal_gain_threshold_pct: float = Field(1.0, ge=0)
+    flag_interaction_checks: bool = True
 
 
 class Reliability(Strict):
@@ -194,8 +210,38 @@ def digest(obj: Any) -> str:
     return hashlib.sha256(raw).hexdigest()
 
 
-def load_config(path: str) -> Engagement:
-    return Engagement.model_validate(yaml.safe_load(Path(path).read_text()))
+ENV_DIR = Path(__file__).resolve().parents[3] / "configs" / "envs"
+OVERLAY_KEYS = {"serving", "cost", "baseline", "workload", "timeboxes", "reliability", "results_dir"}
+
+
+def merge(base: dict, over: dict) -> dict:
+    """Deep merge; a null in the overlay removes the key."""
+    out = dict(base)
+    for key, value in over.items():
+        if value is None:
+            out.pop(key, None)
+        elif isinstance(value, dict) and isinstance(out.get(key), dict):
+            out[key] = merge(out[key], value)
+        else:
+            out[key] = value
+    return out
+
+
+def load_config(path: str, env: Optional[str] = None) -> Engagement:
+    """env (or $IOH_ENV): a name in configs/envs/ or a YAML path. The merged result is what gets
+    hashed, so switching environment after a baseline needs a new engagement_id."""
+    data = yaml.safe_load(Path(path).read_text())
+    env = env or os.environ.get("IOH_ENV")
+    if env:
+        file = Path(env) if env.endswith((".yaml", ".yml")) else ENV_DIR / f"{env}.yaml"
+        if not file.is_file():
+            names = ", ".join(sorted(p.stem for p in ENV_DIR.glob("*.yaml")))
+            raise ValueError(f"unknown environment {env!r}; choose from {names}")
+        over = yaml.safe_load(file.read_text()) or {}
+        if bad := set(over) - OVERLAY_KEYS:
+            raise ValueError(f"an environment file may not set {sorted(bad)}: SLO and quality belong to the client")
+        data = merge(data, over)
+    return Engagement.model_validate(data)
 
 
 def read_jsonl(path: str) -> list[dict]:

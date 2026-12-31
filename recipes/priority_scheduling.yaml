@@ -1,0 +1,9 @@
+name: priority_scheduling
+version: 1.0
+diagnosis: "Mixed-priority workload; interactive requests need priority"
+signals:
+  - {metric: num_requests_waiting, condition: "> 2"}
+  - {metric: queue_time_share, condition: "> 0.2"}
+trials:
+  - {lever: scheduling_policy, values: [priority]}
+notes: "No effect unless the client sends a priority with each request."

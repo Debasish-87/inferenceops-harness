@@ -1,0 +1,10 @@
+name: cuda_graph_tuning
+version: 1.0
+diagnosis: "Decode kernel launch overhead suspected"
+signals:
+  - {metric: decode_time_share, condition: "> 0.5"}
+  - {metric: tpot_slo_ratio, condition: "> 0.8"}
+trials:
+  - {lever: enforce_eager, values: [false]}
+  - {lever: optimization_level, values: [2, 3]}
+  - {lever: max_cudagraph_capture_size, values: [256, 512]}

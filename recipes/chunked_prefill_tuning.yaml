@@ -1,0 +1,9 @@
+name: chunked_prefill_tuning
+version: 1.0
+diagnosis: "Long prompts stall other requests"
+signals:
+  - {metric: prefill_time_share, condition: "> 0.1"}
+  - {metric: ttft_slo_ratio, condition: "> 0.8"}
+trials:
+  - {lever: enable_chunked_prefill, values: [true], with_flags: {max_num_batched_tokens: 1024}}
+  - {lever: max_num_batched_tokens, values: [1024, 2048, 512]}

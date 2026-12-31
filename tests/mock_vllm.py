@@ -41,6 +41,7 @@ class H(BaseHTTPRequestHandler):
             return
         if self.path == "/metrics":
             text = (f'vllm:num_requests_waiting{{model_name="m"}} {waiting[0]}\n'
+                    'vllm:num_requests_running{model_name="m"} 2\n'
                     'vllm:kv_cache_usage_perc{model_name="m"} 0.5\n'
                     'vllm:num_preemptions_total{model_name="m"} 0\n')
             return self.send(200, text.encode(), "text/plain")
@@ -86,7 +87,7 @@ class H(BaseHTTPRequestHandler):
                     self.wfile.write(f"data: {json.dumps({'choices': [c]})}\n\n".encode())
                     self.wfile.flush()
                     time.sleep(0.01)
-                self.wfile.write(b'data: {"choices": [], "usage": {"completion_tokens": 5}}\n\n')
+                self.wfile.write(b'data: {"choices": [], "usage": {"completion_tokens": 5, "prompt_tokens": 7}}\n\n')
                 self.wfile.write(b"data: [DONE]\n\n")
             except (BrokenPipeError, ConnectionResetError):
                 pass

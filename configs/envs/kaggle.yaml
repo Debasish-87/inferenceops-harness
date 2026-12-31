@@ -1,0 +1,6 @@
+# Kaggle 2 x T4: 12 h sessions, nothing persists unless you save it.
+serving: {startup_timeout_s: 1800, env: {HF_HOME: /kaggle/temp/hf}}
+baseline: {config: {dtype: float16, tensor_parallel_size: 2}}
+reliability: {soak_duration_min: 15}
+timeboxes: {baseline_hours: 4, per_trial_hours: 2, reliability_hours: 1.5, total_engagement_hours: 30}
+results_dir: /kaggle/working/ioh-results

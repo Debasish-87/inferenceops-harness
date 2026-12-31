@@ -101,7 +101,7 @@ def test_quantize_approve_retune_export_capacity(tmp_path, monkeypatch):
     path = tiny(tmp_path)
     d = yaml.safe_load(path.read_text())
     d["baseline"]["config"] = {"max_num_seqs": 1}
-    d["slo"]["ttft_p95_ms"] = 150
+    d["slo"]["ttft_p95_ms"] = 600
     d["workload"].update(num_requests=30, rates_rps=[5, 60])
     d["cost"]["target_rps"] = 20
     d["optimization"] = {"recipes_allowed": ["quantization_int8"], "force_recipes": True,
